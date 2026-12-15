@@ -71,14 +71,15 @@ def settlement_dates(trade_dates: list) -> dict:
     return out
 
 
-def generate_trades(prices: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame:
+def generate_trades(prices: pd.DataFrame, rng: np.random.Generator,
+                    trades_per_day: int = TRADES_PER_DAY) -> pd.DataFrame:
     """Create the true trades: what actually happened on the exchange."""
     settle_map = settlement_dates(prices["date"].unique())
     parties = PARTICIPANTS["participant"].to_numpy()
     rows = []
     for date, day in prices.groupby("date"):
         day = day.set_index("symbol")
-        symbols = rng.choice(day.index.to_numpy(), size=TRADES_PER_DAY)
+        symbols = rng.choice(day.index.to_numpy(), size=trades_per_day)
         for symbol in symbols:
             buyer, seller = rng.choice(parties, size=2, replace=False)
             low, high = day.loc[symbol, "low"], day.loc[symbol, "high"]
@@ -129,15 +130,17 @@ def _make_invalid(report: dict, rng: np.random.Generator) -> str:
     return str(problem)
 
 
-def generate_reports(trades: pd.DataFrame, rng: np.random.Generator):
+def generate_reports(trades: pd.DataFrame, rng: np.random.Generator, break_scale: float = 1.0):
     """Create buyer and seller reports with labelled breaks.
 
     Returns (reports, labels):
       reports  what the clearing house receives (no trade_id, no labels)
       labels   ground truth per trade, used only to score the engine
+
+    break_scale multiplies every break rate (used for stress tests).
     """
     kinds = list(BREAK_RATES)
-    probs = np.array(list(BREAK_RATES.values()))
+    probs = np.array(list(BREAK_RATES.values())) * break_scale
     reports, labels = [], []
 
     for _, trade in trades.iterrows():
@@ -201,11 +204,12 @@ def generate_opening_balances(trades: pd.DataFrame, rng: np.random.Generator):
     return securities, cash
 
 
-def generate_all(prices: pd.DataFrame, seed: int = SEED) -> dict:
+def generate_all(prices: pd.DataFrame, seed: int = SEED, break_scale: float = 1.0,
+                 trades_per_day: int = TRADES_PER_DAY) -> dict:
     """Run every generator with one seeded random source."""
     rng = np.random.default_rng(seed)
-    trades = generate_trades(prices, rng)
-    reports, labels, truth = generate_reports(trades, rng)
+    trades = generate_trades(prices, rng, trades_per_day)
+    reports, labels, truth = generate_reports(trades, rng, break_scale)
     securities, cash = generate_opening_balances(trades, rng)
     return {"trades": trades, "reports": reports, "labels": labels, "truth": truth,
             "opening_securities": securities, "opening_cash": cash}
