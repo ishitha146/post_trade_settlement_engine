@@ -50,6 +50,51 @@ The goal is to build a clear, testable model of how a clearing house processes t
 | Price data | **Kaggle: S&P 500 stock data** |
 
 
+## 🏗️ Architecture
+
+```mermaid
+flowchart TB
+    subgraph DATA["Data layer"]
+        K[(Kaggle S&P 500<br/>prices.csv)]
+        GEN["generate.py<br/>seeded NumPy simulator"]
+        REP[(reports.csv<br/>buyer + seller reports)]
+        LAB[(labels.csv<br/>ground truth, for scoring only)]
+        BAL[(opening_securities.csv<br/>opening_cash.csv)]
+        K --> GEN --> REP
+        GEN --> LAB
+        GEN --> BAL
+    end
+
+    subgraph ENGINE["Engine: src/ptengine (pandas)"]
+        CAP["capture.py<br/>validate reports"]
+        MAT["matching.py<br/>two-stage matching"]
+        NET["netting.py<br/>multilateral via CCP"]
+        SET["settlement.py<br/>DvP, fails, roll forward"]
+        REC["reconciliation.py<br/>depository recon + checks"]
+        RUN["engine.py<br/>runs each settlement date in order"]
+        RUN --- CAP --> MAT --> NET --> SET --> REC
+    end
+
+    subgraph OUT["Interfaces and outputs"]
+        CLI["run_engine.py<br/>CSV outputs"]
+        UI["app.py<br/>Streamlit dashboard"]
+        EXP["experiments/<br/>matching and netting comparisons"]
+        TST["tests/<br/>pytest"]
+    end
+
+    REP --> CAP
+    BAL --> SET
+    K --> CAP
+    LAB --> EXP
+    RUN --> CLI
+    RUN --> UI
+    ENGINE --> EXP
+    ENGINE --> TST
+```
+
+The engine is a set of plain Python modules, one per lifecycle stage, each taking and returning pandas DataFrames. `engine.py` calls them in order for every settlement date and carries holdings and failed legs from one day to the next. The labels are used only by the experiments to score the engine; the engine never sees them.
+
+
 ## 📂 Dataset
 
 Prices are real: the Kaggle dataset [S&P 500 stock data](https://www.kaggle.com/datasets/camnugent/sandp500), daily open, high, low and close for about 500 US stocks from 2013 to 2018. The project uses 20 heavily traded stocks over the last 30 trading days (26 Dec 2017 to 7 Feb 2018).
