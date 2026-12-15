@@ -1,10 +1,12 @@
 """Trade matching: pair each buyer report with the seller report for the same trade.
 
-The two reports share no id, so we match on economic details.
+The two reports share no id, so we match on economic details. Two versions
+are here so they can be compared (see experiments/compare_matching.py):
 
   match_exact      every field must be identical
+  match_tolerance  same keys and quantity, price within one cent
 
-It returns: one row per matched pair or leftover report,
+Both return the same shape: one row per matched pair or leftover report,
 with columns buy_report_id, sell_report_id, status, detail.
 """
 
@@ -73,6 +75,28 @@ def match_exact(reports: pd.DataFrame) -> pd.DataFrame:
     buys, sells = to_sides(reports)
     on = KEYS + ["quantity", "price", "settle_date"]
     pairs = one_to_one(_join(buys, sells, on))
+    out = pairs[["buy_report_id", "sell_report_id"]].assign(status="MATCHED", detail="")
+    rest = _leftovers(buys, sells, pairs).assign(status="UNMATCHED", detail="")
+    return pd.concat([out, rest], ignore_index=True)
+
+
+# ---------------------------------------------------------------------------
+# Version 2: tolerance match
+# ---------------------------------------------------------------------------
+def _tolerance_pairs(buys: pd.DataFrame, sells: pd.DataFrame) -> pd.DataFrame:
+    cand = _join(buys, sells, KEYS + ["quantity", "settle_date"])
+    cand["price_diff"] = (cand["price_buy"] - cand["price_sell"]).abs()
+    cand = cand[cand["price_diff"] <= PRICE_TOLERANCE + 1e-9]
+    return one_to_one(cand, score_col="price_diff")
+
+
+def match_tolerance(reports: pd.DataFrame) -> pd.DataFrame:
+    """Same keys, quantity and settlement date; price may differ by up to one cent.
+
+    The tolerance absorbs harmless rounding (170.5713 vs 170.57).
+    """
+    buys, sells = to_sides(reports)
+    pairs = _tolerance_pairs(buys, sells)
     out = pairs[["buy_report_id", "sell_report_id"]].assign(status="MATCHED", detail="")
     rest = _leftovers(buys, sells, pairs).assign(status="UNMATCHED", detail="")
     return pd.concat([out, rest], ignore_index=True)
