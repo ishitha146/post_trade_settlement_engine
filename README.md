@@ -52,45 +52,7 @@ The goal is to build a clear, testable model of how a clearing house processes t
 
 ## 🏗️ Architecture
 
-```mermaid
-flowchart TB
-    subgraph DATA["Data layer"]
-        K[(Kaggle S&P 500<br/>prices.csv)]
-        GEN["generate.py<br/>seeded NumPy simulator"]
-        REP[(reports.csv<br/>buyer + seller reports)]
-        LAB[(labels.csv<br/>ground truth, for scoring only)]
-        BAL[(opening_securities.csv<br/>opening_cash.csv)]
-        K --> GEN --> REP
-        GEN --> LAB
-        GEN --> BAL
-    end
-
-    subgraph ENGINE["Engine: src/ptengine (pandas)"]
-        CAP["capture.py<br/>validate reports"]
-        MAT["matching.py<br/>two-stage matching"]
-        NET["netting.py<br/>multilateral via CCP"]
-        SET["settlement.py<br/>DvP, fails, roll forward"]
-        REC["reconciliation.py<br/>depository recon + checks"]
-        RUN["engine.py<br/>runs each settlement date in order"]
-        RUN --- CAP --> MAT --> NET --> SET --> REC
-    end
-
-    subgraph OUT["Interfaces and outputs"]
-        CLI["run_engine.py<br/>CSV outputs"]
-        UI["app.py<br/>Streamlit dashboard"]
-        EXP["experiments/<br/>matching and netting comparisons"]
-        TST["tests/<br/>pytest"]
-    end
-
-    REP --> CAP
-    BAL --> SET
-    K --> CAP
-    LAB --> EXP
-    RUN --> CLI
-    RUN --> UI
-    ENGINE --> EXP
-    ENGINE --> TST
-```
+![Architecture diagram](images/architecture.png)
 
 The engine is a set of plain Python modules, one per lifecycle stage, each taking and returning pandas DataFrames. `engine.py` calls them in order for every settlement date and carries holdings and failed legs from one day to the next. The labels are used only by the experiments to score the engine; the engine never sees them.
 
@@ -162,18 +124,7 @@ Seven automated rules that must hold if the data is consistent across all partie
 
 ## 🔁 Flow Diagram
 
-```mermaid
-flowchart LR
-    A[Buyer and seller<br/>trade reports] --> B[Trade capture<br/>validate]
-    B -->|rejected| R[Back to broker]
-    B --> C[Matching<br/>two-stage]
-    C -->|breaks| O[Operations queue]
-    C --> D[Netting<br/>via CCP]
-    D --> E[Settlement<br/>DvP]
-    E -->|failed legs| E2[Roll to next day]
-    E --> F[Reconciliation<br/>vs depository]
-    F --> G[Consistency checks]
-```
+![Flow diagram](images/flow.png)
 
 
 ## 🧠 How the Engine Makes Decisions

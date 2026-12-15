@@ -1,0 +1,43 @@
+digraph G {
+  rankdir=TB; newrank=true;
+  graph [fontname="Helvetica", fontsize=15, nodesep=0.35, ranksep=0.45, pad=0.3, bgcolor=white, labeljust=l];
+  node  [fontname="Helvetica", fontsize=12, shape=box, style="rounded,filled", fillcolor=white, color="#33415C", penwidth=1.3, margin="0.18,0.08"];
+  edge  [fontname="Helvetica", fontsize=10, color="#33415C", arrowsize=0.7, penwidth=1.2];
+
+  subgraph cluster_data {
+    label="Data"; style="rounded,filled"; fillcolor="#FFF8E7"; color="#E3C98A";
+
+    prices  [label="prices.csv\nKaggle S&P 500, 20 stocks", shape=cylinder];
+    gen     [label="generate.py\nseeded NumPy simulator"];
+    reports [label="reports.csv\nbuyer + seller reports", shape=cylinder];
+    bal     [label="opening balances\nshares + cash", shape=cylinder];
+    labels  [label="labels.csv\nground truth (scoring only)", shape=cylinder];
+    prices -> gen; gen -> reports; gen -> bal; gen -> labels;
+    { rank=same; reports; bal; labels; }
+  }
+  subgraph cluster_engine {
+    label=""; style="rounded,filled"; fillcolor="#EEF4FB"; color="#9DB7D9";
+
+    cap [label="1. capture.py\nvalidate reports"];
+    mat [label="2. matching.py\ntwo-stage matching"];
+    net [label="3. netting.py\nmultilateral via CCP"];
+    set [label="4. settlement.py\nDvP, fails roll forward"];
+    rec [label="5. reconciliation.py\nrecon + consistency checks"];
+    cap -> mat -> net -> set -> rec;
+    eng_title [label="Engine  (src/ptengine)\nengine.py runs steps 1-5 each day", shape=plaintext, style="", fontsize=14];
+    rec -> eng_title [style=invis];
+  }
+  subgraph cluster_out {
+    label="Outputs"; style="rounded,filled"; fillcolor="#EEF8F1"; color="#9CCBA9";
+
+    cli [label="run_engine.py\nCSV outputs"];
+    ui  [label="app.py\nStreamlit dashboard"];
+    exp [label="experiments/\nmatching + netting comparisons"];
+    tst [label="tests/\n12 pytest tests"];
+    { rank=same; cli; ui; exp; tst; }
+  }
+  reports -> cap;
+  bal -> set [style=dashed, label=" holdings"];
+  rec -> cli; rec -> ui;
+  labels -> exp [style=dashed, label=" scores the engine"];
+}

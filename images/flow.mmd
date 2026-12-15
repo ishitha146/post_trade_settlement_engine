@@ -1,0 +1,10 @@
+flowchart LR
+    A[Buyer and seller<br/>trade reports] --> B[Trade capture<br/>validate]
+    B -->|rejected| R[Back to broker]
+    B --> C[Matching<br/>two-stage]
+    C -->|breaks| O[Operations queue]
+    C --> D[Netting<br/>via CCP]
+    D --> E[Settlement<br/>DvP]
+    E -->|failed legs| E2[Roll to next day]
+    E --> F[Reconciliation<br/>vs depository]
+    F --> G[Consistency checks]
