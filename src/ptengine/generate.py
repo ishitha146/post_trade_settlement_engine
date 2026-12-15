@@ -194,7 +194,7 @@ def generate_opening_balances(trades: pd.DataFrame, rng: np.random.Generator):
     rows = []
     for p in PARTICIPANTS["participant"]:
         for s in symbols:
-            qty = int(rng.integers(150, 400)) * LOT_SIZE
+            qty = int(rng.integers(1000, 2000)) * LOT_SIZE
             if p == "P06" and s in symbols[:4]:
                 qty = 5 * LOT_SIZE
             rows.append({"participant": p, "symbol": s, "quantity": qty})
