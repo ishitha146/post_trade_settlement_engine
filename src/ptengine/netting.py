@@ -2,10 +2,13 @@
 
 Every trade creates two obligations: the seller must deliver shares and the
 buyer must pay cash. Netting adds up obligations so that fewer, smaller
-transfers have to happen. Two methods so far, compared in experiments/compare_netting.py:
+transfers have to happen. Three methods, compared in experiments/compare_netting.py:
 
   gross         no netting: every trade settles on its own
   bilateral     net per pair of participants (A and B settle the difference)
+  multilateral  a central counterparty (CCP) steps in between every buyer and
+                seller, so each participant settles one net amount per stock
+                and one net cash amount, with the CCP  <- used by the engine
 
 Each function returns settlement instructions with the columns
   payer, receiver, asset, amount
@@ -49,6 +52,46 @@ def bilateral(trades: pd.DataFrame) -> pd.DataFrame:
         "asset": net["asset"],
         "amount": net["signed"].abs(),
     }).reset_index(drop=True)
+
+
+def net_positions(trades: pd.DataFrame) -> pd.DataFrame:
+    """Each participant's net shares and net cash per stock against the CCP.
+
+    net_qty  > 0 means the participant receives shares, < 0 means it delivers.
+    net_cash > 0 means it receives cash, < 0 means it pays.
+    """
+    value = trades["quantity"] * trades["price"]
+    buys = pd.DataFrame({"participant": trades["buyer"], "symbol": trades["symbol"],
+                         "net_qty": trades["quantity"], "net_cash": -value})
+    sells = pd.DataFrame({"participant": trades["seller"], "symbol": trades["symbol"],
+                          "net_qty": -trades["quantity"], "net_cash": value})
+    pos = pd.concat([buys, sells]).groupby(["participant", "symbol"], as_index=False).sum()
+    return pos
+
+
+def multilateral(trades: pd.DataFrame) -> pd.DataFrame:
+    """Settle everything against a central counterparty (CCP).
+
+    Each participant ends up with at most one delivery or receipt per stock and
+    one cash payment or receipt in total, all with the CCP.
+    """
+    pos = net_positions(trades)
+    shares = pos[pos["net_qty"] != 0]
+    share_ins = pd.DataFrame({
+        "payer": shares["participant"].where(shares["net_qty"] < 0, CCP),
+        "receiver": shares["participant"].where(shares["net_qty"] > 0, CCP),
+        "asset": shares["symbol"],
+        "amount": shares["net_qty"].abs(),
+    })
+    cash = pos.groupby("participant", as_index=False)["net_cash"].sum()
+    cash = cash[cash["net_cash"].abs() > 1e-6]
+    cash_ins = pd.DataFrame({
+        "payer": cash["participant"].where(cash["net_cash"] < 0, CCP),
+        "receiver": cash["participant"].where(cash["net_cash"] > 0, CCP),
+        "asset": "CASH",
+        "amount": cash["net_cash"].abs(),
+    })
+    return pd.concat([share_ins, cash_ins], ignore_index=True)[INSTRUCTION_COLUMNS]
 
 
 def summarize(instructions: pd.DataFrame, closes: pd.Series) -> dict:
